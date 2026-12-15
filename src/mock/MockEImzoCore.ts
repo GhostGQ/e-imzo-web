@@ -1,5 +1,6 @@
+import { normalizeSignData } from '../core/base64'
 import { EImzoError, type EImzoErrorCode } from '../core/errors'
-import type { Certificate, IEImzoCore, SignResult } from '../core/types'
+import type { Certificate, IEImzoCore, SignOptions, SignResult } from '../core/types'
 
 export interface MockEImzoOptions {
   /** Certificates returned by `listCertificates`. Defaults to a built-in pfx + ftjc pair. */
@@ -61,6 +62,12 @@ function b64(input: string): string {
   return input
 }
 
+/** Validates like the real core; base64 output is tagged `MOCK:b64:` so it is distinguishable. */
+function mockInput(rawData: string, options?: SignOptions): { prefix: string; data: string } {
+  const { encoding, data } = normalizeSignData(rawData, options)
+  return { prefix: encoding === 'base64' ? 'MOCK:b64:' : 'MOCK:', data }
+}
+
 /**
  * In-memory {@link IEImzoCore} for local development, Storybook and CI. Needs no
  * E-IMZO desktop app, no WebSocket and no `window`.
@@ -99,16 +106,18 @@ export class MockEImzoCore implements IEImzoCore {
     return this.certificates
   }
 
-  async sign(cert: Certificate, data: string): Promise<SignResult> {
+  async sign(cert: Certificate, rawData: string, options?: SignOptions): Promise<SignResult> {
+    const { prefix, data } = mockInput(rawData, options)
     await this.delay()
     this.maybeFail()
-    return { pkcs7: b64(`MOCK:${cert.serialNumber}:${data}:${Date.now()}`), cert }
+    return { pkcs7: b64(`${prefix}${cert.serialNumber}:${data}:${Date.now()}`), cert }
   }
 
-  async signWithUsbToken(data: string): Promise<SignResult> {
+  async signWithUsbToken(rawData: string, options?: SignOptions): Promise<SignResult> {
+    const { prefix, data } = mockInput(rawData, options)
     await this.delay()
     this.maybeFail()
-    return { pkcs7: b64(`MOCK:usb:${data}:${Date.now()}`) }
+    return { pkcs7: b64(`${prefix}usb:${data}:${Date.now()}`) }
   }
 
   // Script signals are no-ops in the mock.

@@ -11,6 +11,10 @@ export type EImzoErrorCode =
   | 'INVALID_API_KEY'
   | 'INVALID_CERTIFICATE'
   | 'SIGNING_IN_PROGRESS'
+  /** `signIn()` / `signWithUsbToken()` was called on a hook without a `getChallenge` option. */
+  | 'MISSING_CHALLENGE'
+  /** Data to sign is malformed (e.g. not clean base64 in `encoding: 'base64'` mode). Checked before E-IMZO is called. */
+  | 'INVALID_DATA'
   /** Anything not matched above; inspect `reason` for the raw vendor message. */
   | 'UNKNOWN'
 
@@ -114,6 +118,10 @@ function codeMessage(code: EImzoErrorCode): string {
       return 'Operation cancelled by user.'
     case 'INVALID_API_KEY':
       return 'E-IMZO API key registration failed.'
+    case 'MISSING_CHALLENGE':
+      return 'getChallenge is required for signIn()/signWithUsbToken().'
+    case 'INVALID_DATA':
+      return 'Invalid data to sign.'
     default:
       return 'Unknown E-IMZO error.'
   }

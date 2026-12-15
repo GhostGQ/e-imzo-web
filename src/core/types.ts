@@ -54,6 +54,15 @@ export interface SignResult {
   cert?: Certificate
 }
 
+/** Options for {@link IEImzoCore.sign} / {@link IEImzoCore.signWithUsbToken}. */
+export interface SignOptions {
+  /**
+   * 'utf8' (default): data is text, encoded by E-IMZO as UTF-8.
+   * 'base64': data is already base64 of the exact bytes to sign (e.g. a PDF); sent as is.
+   */
+  encoding?: 'utf8' | 'base64'
+}
+
 /**
  * Pluggable storage for cached E-IMZO key ids, keyed by a per-certificate string.
  * Implementations: {@link cookieKeyIdStorage} (default), {@link localStorageKeyIdStorage},
@@ -108,10 +117,10 @@ export interface IEImzoCore {
   init(): Promise<{ major: number; minor: number }>
   /** Enumerate available PFX certificates and FTJC token keys. */
   listCertificates(): Promise<Certificate[]>
-  /** Sign `data` with a file/token certificate (uses keyId cache). */
-  sign(cert: Certificate, data: string): Promise<SignResult>
-  /** Sign `data` via the USB-token / ID-card flow (E-IMZO handles selection + PIN). */
-  signWithUsbToken(data: string): Promise<SignResult>
+  /** Sign `data` as attached PKCS#7 with a file/token certificate (uses keyId cache). */
+  sign(cert: Certificate, data: string, options?: SignOptions): Promise<SignResult>
+  /** Sign `data` as attached PKCS#7 via the USB-token / ID-card flow (E-IMZO handles selection + PIN). */
+  signWithUsbToken(data: string, options?: SignOptions): Promise<SignResult>
 
   // Manual script-loading signals. No-ops in auto mode and in the mock.
   markBaseScriptLoaded(): void

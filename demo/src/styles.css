@@ -136,6 +136,10 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .pill--not_yet_valid { color: var(--warn); background: var(--warn-bg); }
 
 /* Actions */
+.file-signer { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.file-signer h3 { margin: 0; font-size: 16px; }
+.file-signer label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.file-signer__hint { font-size: 12px; margin: 0; word-break: break-word; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
 .btn {
   padding: 10px 16px; border-radius: 9px; border: 1px solid var(--border);

@@ -132,9 +132,21 @@ original bytes and compare the decoded contents with its expected document and
 challenge. Re-serializing an object on another platform can change key order or
 number formatting.
 
+`documentToSign` and `isOnlyChallenge` are **deprecated** but still supported.
+Fetch the challenge yourself and sign the payload with `signData`:
+
+```ts
+const challenge = await getChallenge(signal)
+const outcome = await eimzo.signData(cert, JSON.stringify({ ...doc, challenge }))
+```
+
+`getChallenge` is optional. It is required only for `signIn()` and
+`signWithUsbToken()`. Without it they return a `MISSING_CHALLENGE` error.
+
 ### Signing result and cancellation
 
-`signIn(cert?)` and `signWithUsbToken()` both return `Promise<SignOutcome>`.
+`signIn(cert?)`, `signWithUsbToken()`, `signData()` and `signDataWithUsbToken()`
+return `Promise<SignOutcome>`.
 `signIn()` uses the current selection unless you pass a certificate explicitly.
 `SignOutcome` carries either `{ ok: true, result: { pkcs7, cert? } }` or
 `{ ok: false, error: EImzoError }`.
@@ -159,6 +171,37 @@ Un-mounting the hook, replacing its core, or changing its certificate selection
 during certificate signing aborts the challenge signal and suppresses callbacks
 from that operation. The caller receives `USER_CANCELLED`. An operation already
 started in E-IMZO can still finish, and that core stays busy until it settles.
+
+`signData(cert, data, options?)` and `signDataWithUsbToken(data, options?)` sign
+`data` directly, without a challenge. `signData` requires an explicit certificate
+(it does not fall back to the selection; `null` returns `INVALID_CERTIFICATE`), and
+changing the selection does not cancel it. Both share the signing lock, progress
+flags (`isSigning` / `isUsbTokenSigning`; `isLoadingChallenge` stays `false`),
+cancellation on un-mount and the `SignOutcome` / callback contract described above.
+
+### Signing files (PDF)
+
+Pass `{ encoding: 'base64' }` to sign the exact bytes of a file. `data` must be the
+base64 of the file content. Without it (`encoding: 'utf8'`, the default) the string
+is treated as text and E-IMZO signs its UTF-8 bytes, so a base64 string would be
+signed as text, not as the file.
+
+```ts
+// Core
+const { pkcs7 } = await core.sign(cert, contentBase64, { encoding: 'base64' })
+const { pkcs7: usbPkcs7 } = await core.signWithUsbToken(contentBase64, { encoding: 'base64' })
+
+// React hook
+const outcome = await eimzo.signData(cert, contentBase64, { encoding: 'base64' })
+const usbOutcome = await eimzo.signDataWithUsbToken(contentBase64, { encoding: 'base64' })
+```
+
+- Pass standard base64 with padding and no `data:...;base64,` prefix. Whitespace
+  and line breaks (e.g. MIME-encoded base64 from Java) are stripped before
+  signing. Invalid input fails with `INVALID_DATA` before E-IMZO is called (no
+  password prompt).
+- The result is an attached PKCS#7 that contains the file (a `.p7m` container),
+  not a PAdES-signed PDF. No timestamp is attached.
 
 Need just the shared state (cert list, status) elsewhere? Use `useEImzoCore()`:
 
@@ -411,6 +454,8 @@ user-facing messages. Signing hooks return errors in `SignOutcome`.
 | `INVALID_API_KEY` | API key registration failed |
 | `INVALID_CERTIFICATE` | missing selection or unusable certificate metadata |
 | `SIGNING_IN_PROGRESS` | a signing request already holds the core |
+| `MISSING_CHALLENGE` | `signIn()` / `signWithUsbToken()` called without a `getChallenge` option |
+| `INVALID_DATA` | data to sign is malformed (e.g. not clean base64 with `encoding: 'base64'`) |
 | `UNKNOWN` | anything else (see `error.reason`) |
 
 ## keyId cache

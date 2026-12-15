@@ -58,17 +58,26 @@ export interface VendorEIMZOClient {
   ): void
 }
 
+/** Minimal typing of the vendor `CAPIWS` global (WebSocket RPC to the E-IMZO app). */
+export interface VendorCAPIWS {
+  callFunction(
+    funcDef: { plugin: string; name: string; arguments: unknown[] },
+    onMessage: (event: unknown, data: { success?: boolean; reason?: string | null; [key: string]: unknown }) => void,
+    onError?: (e: unknown) => void
+  ): void
+}
+
 declare global {
   // eslint-disable-next-line no-var
   var EIMZOClient: VendorEIMZOClient | undefined
   // eslint-disable-next-line no-var
-  var CAPIWS: unknown
+  var CAPIWS: VendorCAPIWS | undefined
   // eslint-disable-next-line no-var
   var Base64: { encode(s: string): string; decode(s: string): string } | undefined
 
   interface Window {
     EIMZOClient?: VendorEIMZOClient
-    CAPIWS?: unknown
+    CAPIWS?: VendorCAPIWS
     Base64?: { encode(s: string): string; decode(s: string): string }
   }
 }
@@ -84,4 +93,17 @@ export function getEIMZOClient(): VendorEIMZOClient {
     )
   }
   return client
+}
+
+/** Access the CAPIWS global, throwing a clear error if the script has not loaded. */
+export function getCAPIWS(): VendorCAPIWS {
+  const capiws =
+    typeof window !== 'undefined' ? window.CAPIWS : (globalThis as { CAPIWS?: VendorCAPIWS }).CAPIWS
+  if (!capiws) {
+    throw new EImzoError(
+      'APP_NOT_RUNNING',
+      'CAPIWS global is not available. Call loadScripts()/init() first, or load the vendor scripts.'
+    )
+  }
+  return capiws
 }
