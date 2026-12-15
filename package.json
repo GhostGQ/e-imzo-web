@@ -1,6 +1,6 @@
 {
   "name": "e-imzo-web",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "E-IMZO signing library for the web: framework-agnostic core + React hook + mock, for document signing and challenge-response login.",
   "type": "module",
   "sideEffects": false,
