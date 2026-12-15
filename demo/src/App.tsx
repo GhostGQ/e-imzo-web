@@ -7,6 +7,7 @@ import {
   useEImzoCore,
   type CertStatus,
   type EImzoErrorCode,
+  type UseEImzoReturn,
 } from 'e-imzo-web/react'
 
 // Public E-IMZO test API keys for localhost / 127.0.0.1 (shipped with the vendor
@@ -236,6 +237,8 @@ function Signer({ mode, scenario }: { mode: 'real' | 'mock'; scenario?: Scenario
               {eimzo.isUsbTokenSigning ? 'Signing…' : 'Sign with USB token'}
             </button>
           </div>
+
+          <FileSigner eimzo={eimzo} busy={busy} mode={mode} />
         </>
       )}
 
@@ -262,12 +265,101 @@ function Signer({ mode, scenario }: { mode: 'real' | 'mock'; scenario?: Scenario
           {mode === 'mock' && (
             <div className="result__row">
               <span className="result__k">Decoded (mock payload)</span>
-              <code className="result__v">{safeAtob(result.pkcs7)}</code>
+              <code className="result__v">{safeAtob(result.pkcs7).slice(0, 200)}</code>
             </div>
           )}
         </div>
       )}
     </section>
+  )
+}
+
+type SignedFile = { name: string; size: number; sha256: string; base64: string; p7m?: Blob }
+
+// Signs the exact bytes of a file as attached PKCS#7 (`encoding: 'base64'`).
+function FileSigner({ eimzo, busy, mode }: { eimzo: UseEImzoReturn; busy: boolean; mode: 'real' | 'mock' }) {
+  const [file, setFile] = useState<SignedFile | null>(null)
+
+  async function pick(picked: File | undefined) {
+    setFile(null)
+    if (!picked) return
+    const [dataUrl, digest] = await Promise.all([
+      new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(picked)
+      }),
+      picked.arrayBuffer().then((buf) => crypto.subtle.digest('SHA-256', buf)),
+    ])
+    setFile({
+      name: picked.name,
+      size: picked.size,
+      sha256: Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(''),
+      base64: dataUrl.slice(dataUrl.indexOf(',') + 1), // strip the `data:...;base64,` prefix
+    })
+  }
+
+  async function sign(usb: boolean) {
+    if (!file) return
+    setFile((f) => f && { ...f, p7m: undefined })
+    const outcome = usb
+      ? await eimzo.signDataWithUsbToken(file.base64, { encoding: 'base64' })
+      : await eimzo.signData(eimzo.selectedCert, file.base64, { encoding: 'base64' })
+    if (!outcome.ok) return
+    const der = Uint8Array.from(atob(outcome.result.pkcs7), (c) => c.charCodeAt(0))
+    setFile((f) => f && { ...f, p7m: new Blob([der], { type: 'application/pkcs7-mime' }) })
+  }
+
+  function download() {
+    if (!file?.p7m) return
+    const url = URL.createObjectURL(file.p7m)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${file.name}.p7m`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <div className="file-signer">
+      <h3>Sign a file</h3>
+      <label className="muted">
+        Any file (e.g. a PDF) is signed byte-for-byte as an attached PKCS#7 (.p7m).
+        <input type="file" disabled={busy} onChange={(e) => void pick(e.target.files?.[0])} />
+      </label>
+      {file && (
+        <>
+          <div className="result__row">
+            <span className="result__k">{file.name} · {file.size} bytes · SHA-256</span>
+            <code className="result__v">{file.sha256}</code>
+          </div>
+          <div className="actions">
+            <button
+              className="btn btn--primary"
+              onClick={() => void sign(false)}
+              disabled={busy || !eimzo.selectedCert || eimzo.getCertStatus(eimzo.selectedCert) !== 'valid'}
+            >
+              {eimzo.isSigning ? 'Signing…' : 'Sign file with certificate'}
+            </button>
+            <button className="btn" onClick={() => void sign(true)} disabled={busy}>
+              {eimzo.isUsbTokenSigning ? 'Signing…' : 'Sign file with USB token'}
+            </button>
+            {file.p7m && (
+              <button className="btn" onClick={download}>
+                Download {mode === 'mock' ? 'mock ' : ''}.p7m
+              </button>
+            )}
+          </div>
+          <p className="muted file-signer__hint">
+            Extract: <code>node scripts/extract-p7m.mjs {file.name}.p7m extracted.pdf</code>
+            {' '}then <code>shasum -a 256 {file.name} extracted.pdf</code>
+            {' '}OpenSSL can't read E-IMZO signatures (national algorithms); the script only extracts content, it does not verify the signature.
+            {mode === 'mock' && ' (mock mode: the .p7m holds placeholder bytes, not a real signature).'}
+          </p>
+        </>
+      )}
+    </div>
   )
 }
 
