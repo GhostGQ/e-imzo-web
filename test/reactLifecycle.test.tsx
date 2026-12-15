@@ -141,3 +141,70 @@ it('ignores completed vendor signatures after unmount', async () => {
   expect(onSuccess).not.toHaveBeenCalled()
   expect(onError).not.toHaveBeenCalled()
 })
+
+it('signs data with an explicit certificate, toggles isSigning and blocks parallel calls', async () => {
+  const core = new MockEImzoCore({ latencyMs: 0 })
+  const signature = deferred<{ pkcs7: string }>()
+  const sign = vi.spyOn(core, 'sign').mockReturnValue(signature.promise)
+  const onSuccess = vi.fn()
+  const cert = defaultMockCertificates()[0]!
+  const { result } = renderHook(() => useEImzo({ core, onSuccess }))
+  await waitFor(() => expect(result.current.status).toBe('ready'))
+
+  let pending!: ReturnType<typeof result.current.signData>
+  act(() => { pending = result.current.signData(cert, 'JVBERi0xLjQK', { encoding: 'base64' }) })
+  expect(result.current.isSigning).toBe(true)
+  expect(result.current.isLoadingChallenge).toBe(false)
+  expect(result.current.isUsbTokenSigning).toBe(false)
+  await act(async () => {
+    await expect(result.current.signDataWithUsbToken('x')).resolves.toMatchObject({
+      ok: false, error: { code: 'SIGNING_IN_PROGRESS' },
+    })
+  })
+  act(() => result.current.selectCert(result.current.certificates[1]!))
+  await act(async () => {
+    signature.resolve({ pkcs7: 'sig' })
+    await expect(pending).resolves.toEqual({ ok: true, result: { pkcs7: 'sig' } })
+  })
+  expect(sign).toHaveBeenCalledWith(cert, 'JVBERi0xLjQK', { encoding: 'base64' })
+  expect(onSuccess).toHaveBeenCalledWith({ pkcs7: 'sig' })
+  expect(result.current.isSigning).toBe(false)
+})
+
+it('signs data via USB, requires a certificate for signData and getChallenge for signIn', async () => {
+  const core = new MockEImzoCore({ latencyMs: 0 })
+  const usb = vi.spyOn(core, 'signWithUsbToken')
+  const onError = vi.fn()
+  const { result } = renderHook(() => useEImzo({ core, autoInit: false, onError }))
+  await act(async () => {
+    await expect(result.current.signDataWithUsbToken('AAAA', { encoding: 'base64' }))
+      .resolves.toMatchObject({ ok: true })
+    await expect(result.current.signData(null, 'x')).resolves.toMatchObject({
+      ok: false, error: { code: 'INVALID_CERTIFICATE' },
+    })
+    await expect(result.current.signDataWithUsbToken('', { encoding: 'base64' })).resolves.toMatchObject({
+      ok: false, error: { code: 'INVALID_DATA' },
+    })
+    await expect(result.current.signWithUsbToken()).resolves.toMatchObject({
+      ok: false, error: { code: 'MISSING_CHALLENGE' },
+    })
+    let pending!: ReturnType<typeof result.current.signIn>
+    act(() => { pending = result.current.signIn(defaultMockCertificates()[0]!) })
+    expect(result.current.isLoadingChallenge).toBe(false)
+    await expect(pending).resolves.toMatchObject({ ok: false, error: { code: 'MISSING_CHALLENGE' } })
+  })
+  expect(usb).toHaveBeenCalledWith('AAAA', { encoding: 'base64' })
+  expect(onError).toHaveBeenCalledTimes(4)
+  expect(result.current.error?.message).toMatch(/getChallenge is required/)
+})
+
+it('still signs the deprecated documentToSign JSON payload', async () => {
+  const core = new MockEImzoCore({ latencyMs: 0 })
+  const usb = vi.spyOn(core, 'signWithUsbToken')
+  const { result } = renderHook(() => useEImzo({
+    core, autoInit: false, getChallenge: async () => 'c', isOnlyChallenge: false, documentToSign: { id: 1 },
+  }))
+  await act(async () => { await result.current.signWithUsbToken() })
+  expect(usb).toHaveBeenCalledWith('{"id":1,"challenge":"c"}')
+  expect(usb.mock.calls[0]).toHaveLength(1)
+})

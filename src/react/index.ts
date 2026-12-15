@@ -28,5 +28,6 @@ export type {
   KeyIdStorage,
   KeyType,
   ScriptLoading,
+  SignOptions,
   SignResult,
 } from '../core/types'

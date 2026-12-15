@@ -1,3 +1,4 @@
+import { normalizeSignData } from './base64'
 import { EImzoError, mapError } from './errors'
 import { cookieKeyIdStorage, keyIdCacheKey, memoryKeyIdStorage } from './keyIdStorage'
 import { ScriptLoader } from './scriptLoader'
@@ -9,9 +10,10 @@ import type {
   IEImzoCore,
   KeyIdStorage,
   ScriptLoading,
+  SignOptions,
   SignResult,
 } from './types'
-import { getEIMZOClient, type VendorVo } from './vendorGlobals'
+import { getCAPIWS, getEIMZOClient, type VendorVo } from './vendorGlobals'
 
 const DEFAULT_USB_TOKEN_ID = 'ckc'
 const DEFAULT_MIN_VERSION = { major: 3, minor: 37 }
@@ -49,6 +51,32 @@ function toCertificate(vo: VendorVo): Certificate {
     statusInfo: vo.statusInfo,
     raw: vo,
   }
+}
+
+/**
+ * Create an attached PKCS#7. utf8 goes through the vendor `createPkcs7` (which UTF-8 + base64
+ * encodes the text). base64 calls CAPIWS directly so the given bytes are signed as is.
+ */
+function createPkcs7(keyId: string, data: string, encoding: 'utf8' | 'base64'): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    if (encoding === 'utf8') {
+      getEIMZOClient().createPkcs7(
+        keyId,
+        data,
+        null,
+        (pkcs7) => resolve(pkcs7),
+        (e, r) => reject(mapError(e, r))
+      )
+      return
+    }
+    getCAPIWS().callFunction(
+      { plugin: 'pkcs7', name: 'create_pkcs7', arguments: [data, keyId, 'no'] },
+      (_event, res) => res.success
+        ? resolve(res.pkcs7_64 as string)
+        : reject(mapError(null, res.reason)),
+      (e) => reject(mapError(e, null))
+    )
+  })
 }
 
 /**
@@ -141,7 +169,7 @@ export class EImzoCore implements IEImzoCore {
     })
   }
 
-  async sign(cert: Certificate, data: string): Promise<SignResult> {
+  async sign(cert: Certificate, rawData: string, options?: SignOptions): Promise<SignResult> {
     if (
       !cert?.serialNumber?.trim() ||
       (cert.type !== 'pfx' && cert.type !== 'ftjc') ||
@@ -151,6 +179,7 @@ export class EImzoCore implements IEImzoCore {
       throw new EImzoError('INVALID_CERTIFICATE', 'An active PFX or FTJC certificate is required.')
     }
 
+    const { encoding, data } = normalizeSignData(rawData, options)
     const client = getEIMZOClient()
     const identity = certificateIdentity(cert)
     const subtle = globalThis.crypto?.subtle
@@ -164,20 +193,9 @@ export class EImzoCore implements IEImzoCore {
     if (this.keyIdStorage.get(legacyKey) !== null) this.keyIdStorage.remove(legacyKey)
     const cached = storage.get(storeKey)
 
-    const createPkcs7 = (keyId: string): Promise<string> =>
-      new Promise<string>((resolve, reject) => {
-        client.createPkcs7(
-          keyId,
-          data,
-          null,
-          (pkcs7) => resolve(pkcs7),
-          (e, r) => reject(mapError(e, r))
-        )
-      })
-
     if (cached) {
       try {
-        const pkcs7 = await createPkcs7(cached)
+        const pkcs7 = await createPkcs7(cached, data, encoding)
         return { pkcs7, cert }
       } catch (err) {
         // shortcut: evict on unidentified signing failures, retry automatically only if the SDK exposes a stable stale-key error.
@@ -194,22 +212,14 @@ export class EImzoCore implements IEImzoCore {
       )
     })
 
-    const pkcs7 = await createPkcs7(keyId)
+    const pkcs7 = await createPkcs7(keyId, data, encoding)
     storage.set(storeKey, keyId)
     return { pkcs7, cert }
   }
 
-  async signWithUsbToken(data: string): Promise<SignResult> {
-    const client = getEIMZOClient()
-    return new Promise<SignResult>((resolve, reject) => {
-      client.createPkcs7(
-        this.usbTokenId,
-        data,
-        null,
-        (pkcs7) => resolve({ pkcs7 }),
-        (e, r) => reject(mapError(e, r))
-      )
-    })
+  async signWithUsbToken(rawData: string, options?: SignOptions): Promise<SignResult> {
+    const { encoding, data } = normalizeSignData(rawData, options)
+    return { pkcs7: await createPkcs7(this.usbTokenId, data, encoding) }
   }
 }
 

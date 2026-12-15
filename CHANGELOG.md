@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `encoding: 'base64'` sign option (`SignOptions`) for `sign()` and
+  `signWithUsbToken()` on the core and the mock. The base64 data is sent to
+  E-IMZO as is, so the exact bytes of a file (e.g. a PDF) are signed as an
+  attached PKCS#7. The default `'utf8'` behavior is unchanged.
+- `INVALID_DATA` error code. Whitespace in base64 input (e.g. MIME line breaks)
+  is stripped. Malformed input (empty, `data:` URL prefix, invalid characters or
+  length) and unknown encodings are rejected before E-IMZO is called.
+- `MISSING_CHALLENGE` error code, returned by `signIn()` and
+  `signWithUsbToken()` when the hook has no `getChallenge`.
+- React `signData(cert, data, options?)` and
+  `signDataWithUsbToken(data, options?)` sign data without a challenge, with the
+  same lock, progress flags, cancellation and `SignOutcome` as `signIn()`.
+
+### Changed
+
+- `getChallenge` is optional. `signIn()` and `signWithUsbToken()` without it
+  return a `MISSING_CHALLENGE` error.
+- Exhaustive `switch` statements over `EImzoErrorCode` should handle the new
+  `INVALID_DATA` and `MISSING_CHALLENGE` codes.
+- `IEImzoCore.sign()` and `signWithUsbToken()` take an optional `options`
+  parameter. Custom `IEImzoCore` implementations still type-check but must
+  handle `options.encoding`; otherwise base64 data is signed as text.
+
+### Deprecated
+
+- `documentToSign` and `isOnlyChallenge`. Fetch the challenge yourself and call
+  `signData(cert, JSON.stringify({ ...doc, challenge }))`. Both remain fully
+  supported.
+
 ## 1.0.0
 
 ### Changed

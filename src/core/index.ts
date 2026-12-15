@@ -19,6 +19,7 @@ export type {
   KeyIdStorage,
   KeyType,
   ScriptLoading,
+  SignOptions,
   SignResult,
 } from './types'
 export type { VendorEIMZOClient, VendorVo } from './vendorGlobals'

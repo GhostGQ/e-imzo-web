@@ -35,6 +35,13 @@ describe('mapError', () => {
     expect(mapError(null, 'bad api key', 'INVALID_API_KEY').code).toBe('INVALID_API_KEY')
   })
 
+  it('uses the INVALID_DATA message for a forced code without reason', () => {
+    const err = mapError(null, null, 'INVALID_DATA')
+    expect(err.code).toBe('INVALID_DATA')
+    expect(err.message).toBe('Invalid data to sign.')
+    expect(mapError(null, null, 'MISSING_CHALLENGE').message).toMatch(/getChallenge is required/)
+  })
+
   it('lets specific reason matches win over a forced code', () => {
     const err = mapError(null, 'BadPaddingException', 'INVALID_API_KEY')
     expect(err.code).toBe('WRONG_PASSWORD')
