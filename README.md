@@ -1,12 +1,12 @@
 # e-imzo-web
 
-[![Live demo](https://img.shields.io/badge/demo-live-2ea44f?style=flat-square)](https://ghostgq.github.io/e-imzo-sign/)
+[![Live demo](https://img.shields.io/badge/demo-live-2ea44f?style=flat-square)](https://ghostgq.github.io/e-imzo-web/)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![React](https://img.shields.io/badge/React-18_%7C_19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![Vite](https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 
-**🚀 [Try the live demo →](https://ghostgq.github.io/e-imzo-sign/)** — runs on the built-in mock, no E-IMZO app required.
+**🚀 [Try the live demo →](https://ghostgq.github.io/e-imzo-web/)** — runs on the built-in mock, no E-IMZO app required.
 
 E-IMZO signing library for web (React) apps. Wraps the vendor
 `e-imzo.js` / `e-imzo-client.js` scripts (the E-IMZO desktop app's `CAPIWS` /
@@ -46,7 +46,7 @@ and network latency.
 > on the hosted page it falls back to the mock unless you register a key for that
 > domain and add it to `DEMO_API_KEYS` in [`demo/src/App.tsx`](demo/src/App.tsx).
 
-- **Live page:** **https://ghostgq.github.io/e-imzo-sign/** (auto-deployed by [`.github/workflows/deploy-demo.yml`](.github/workflows/deploy-demo.yml))
+- **Live page:** **https://ghostgq.github.io/e-imzo-web/** (auto-deployed by [`.github/workflows/deploy-demo.yml`](.github/workflows/deploy-demo.yml))
 - **Run locally:**
 
   ```bash
